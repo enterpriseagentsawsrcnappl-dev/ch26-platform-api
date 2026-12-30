@@ -1,0 +1,36 @@
+# Local stack: PostgreSQL 16 with pgvector, a one-shot migration job, and the control-plane API.
+# Run: docker compose up --build   then open http://localhost:19026/docs
+# Passwords here are local-only demo values. Do not reuse them anywhere else.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: platform
+      POSTGRES_PASSWORD: platform-local-only
+      POSTGRES_DB: platform
+    ports: ["25026:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U platform -d platform"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    command: ["python", "scripts/migrate.py", "up"]
+    environment:
+      DATABASE_URL: postgresql://platform:platform-local-only@postgres:5432/platform
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    environment:
+      PLATFORM_ENVIRONMENT: local
+      PLATFORM_DATABASE_URL: postgresql://platform:platform-local-only@postgres:5432/platform
+      PLATFORM_DEMO_SEED: "true"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports: ["19026:8000"]
