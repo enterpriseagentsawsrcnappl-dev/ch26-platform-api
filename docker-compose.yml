@@ -1,5 +1,5 @@
-# Local stack: PostgreSQL 16 with pgvector, a one-shot migration job, and the control-plane API.
-# Run: docker compose up --build   then open http://localhost:19026/docs
+# Local stack: PostgreSQL 16 with pgvector, a one-shot migration job, the control-plane API and the React console.
+# Run: docker compose up --build   then open http://localhost:18026 (console) or http://localhost:19026/docs (Swagger)
 # Passwords here are local-only demo values. Do not reuse them anywhere else.
 services:
   postgres:
@@ -34,3 +34,18 @@ services:
       migrate:
         condition: service_completed_successfully
     ports: ["19026:8000"]
+
+  ui:
+    build: ./ui
+    image: ch26-platform-ui:local
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ["18026:18026"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18026/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6

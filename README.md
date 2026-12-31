@@ -5,7 +5,7 @@ Chapter 26 (Enterprise Agentic AI Platform Architecture on AWS). A FastAPI contr
 project: the monorepo version depends on a shared `agentic-core` package that is not in this folder.
 
 - PRD: `PRDs/PRD-CH26-PLATFORM-API.md` (in the book's `Volume-7-Architecting-Enterprise-Agentic-AI-with-AWS` folder)
-- Ports: API **19026**, PostgreSQL (pgvector image) **25026**
+- Ports: console (UI) **18026**, API **19026**, PostgreSQL (pgvector image) **25026**
 - Synthetic data only. Demo passwords are local-only and refused in production.
 
 ## Run it
@@ -28,6 +28,38 @@ open http://localhost:19026/docs
 The `migrate` service applies `database/migrations` once, then the API starts. Stop with `docker compose down`.
 For a PostgreSQL integration test: `PLATFORM_TEST_DATABASE_URL=postgresql://platform:platform-local-only@localhost:25026/platform_test pytest tests/integration`
 (the database name must contain `test`, because the test drops and recreates tables).
+
+### Console (React UI, port 18026)
+
+The `ui` service in the same compose file serves the platform console. It waits for the `api` service to be
+healthy, then proxies `/v1`, `/health`, `/openapi.json` and `/docs` to it.
+
+```bash
+docker compose up --build
+open http://localhost:18026          # console
+open http://localhost:19026/docs     # Swagger UI
+```
+
+Without Docker: `cd ui && npm ci && npm test && npm run build`, then `npm run dev` (port 18026, proxies to
+`http://localhost:19026`; set `API_PROXY_TARGET` to change the target).
+
+The console has a left menu in this order:
+
+- **Overview**: an animated SVG of one request through the control plane, health cards (live and ready, no token
+  needed), and, after sign-in, live counts for agents, runs, tools, knowledge sources and users.
+- **API reference**: every operation from `/openapi.json` (29 for this API), grouped by tag, with request and
+  response model names, a filter, and a link to Swagger UI at `/docs`.
+- **Knowledge Base**: **Term glossary** (search, grouped by letter, with where each term appears), **About this
+  Project** (purpose, what is implemented, the README's "Not exercised" list, and the PRD acceptance status),
+  **Tools & Frameworks** (versions from `pyproject.toml`, `ui/package.json` and the Dockerfiles) and **Code
+  explainer** (layout file by file, one request step by step, and excerpts copied from the real files). The four
+  pages share a tab strip.
+- **Check My Understanding** (bottom of the menu): nine multiple-choice questions with explanations.
+
+The UI has no external images or CDNs. Its tests run offline (`npm test`, vitest with coverage thresholds);
+they check the glossary and quiz content, the excerpts and the pinned versions against the repository files, and
+render every OpenAPI operation from `ui/src/test/openapi.fixture.json`, which is the real `/openapi.json` output of
+this API.
 
 ### Migrations by hand
 
@@ -127,6 +159,8 @@ the migration pair tests and the integration test (FR4), and the seed guard (FR5
   `# pragma: no cover`, as the conventions allow.
 - **Integration: 2 tests** in `tests/integration/`. Skipped unless `PLATFORM_TEST_DATABASE_URL` is set. Both
   passed against a local PostgreSQL 17.
+- **UI: 65 vitest tests** in `ui/src` (`cd ui && npm test`, offline, with coverage thresholds). `npm run build`
+  runs the type check and the production build.
 
 ## Not exercised
 
@@ -155,6 +189,8 @@ the migration pair tests and the integration test (FR4), and the seed guard (FR5
 - The monorepo migrations (`001`, `002`) were rewritten as a clean `0001_platform_core` and `0002_agent_runs`
   pair with down scripts. They are not copied byte for byte.
 - Demo data follows the monorepo's shape (two tenants, six users, agents, tools, sources) but is re-created
+- A React console (`ui/`) was added on request as a teaching aid for the routes. PRD section 10 leaves front-end
+  design out of scope; the console does not change the API contract.
   with synthetic names.
 
 ## Check My Understanding
@@ -198,4 +234,25 @@ the migration pair tests and the integration test (FR4), and the seed guard (FR5
 - `docs/request-flow.md`: login, authenticated read, and idempotent run creation.
 - `docs/mcp-agent-invocations.md`: an MCP tool call.
 
-Screenshots are not included: Docker was not running and no UI is built in this project.
+The console screenshots are in the Screenshots section below.
+
+## Screenshots
+
+**Compose verification (31 Dec 2026):** `docker compose up --build` started the API and PostgreSQL containers, and `GET http://localhost:19026/health/live` returned HTTP 200. Statements elsewhere in this README that say the stack was not run describe the original build pass; this check ran afterwards.
+
+![Swagger UI](docs/screenshots/swagger.png)
+
+Swagger UI (`/docs`), captured from the running docker compose stack.
+
+Console pages, captured with headless Chrome from the running compose stack (`ui` on port 18026, proxied to the API).
+The overview is shown before sign-in, so its counts are not loaded in these images.
+
+| Page | Screenshot |
+|---|---|
+| Overview (request flow, health cards) | ![Overview](docs/screenshots/overview.png) |
+| API reference (every operation) | ![API reference](docs/screenshots/api-reference.png) |
+| Knowledge Base: Term glossary | ![Term glossary](docs/screenshots/knowledge-glossary.png) |
+| Knowledge Base: About this Project | ![About this Project](docs/screenshots/knowledge-about.png) |
+| Knowledge Base: Tools & Frameworks | ![Tools and frameworks](docs/screenshots/knowledge-tools.png) |
+| Knowledge Base: Code explainer | ![Code explainer](docs/screenshots/knowledge-code.png) |
+| Check My Understanding | ![Check My Understanding](docs/screenshots/check-my-understanding.png) |
